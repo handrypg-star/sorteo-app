@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sorteo Pro — Plataforma profesional de sorteos</title>
+<meta name="description" content="Gestiona participantes, importa desde Excel y realiza sorteos ponderados por tickets de forma profesional." />
+
+<!-- Fuentes e iconos -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<!-- Estilos -->
+<link rel="stylesheet" href="css/style.css" />
+
+<!-- ======== Librerías de terceros (CDN) ======== -->
+<!-- SheetJS: lectura/escritura de Excel y CSV -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- SweetAlert2: alertas y confirmaciones amigables -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<!-- Chart.js: gráficos estadísticos -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<!-- jsPDF + autotable: exportación a PDF -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<!-- Lucide: iconos SVG modernos para la navegación -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.379.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+
+<!-- ======== Loader inicial ======== -->
+<div id="app-loader">
+  <div class="loader-ticket"></div>
+  <span class="loader-text">Cargando Sorteo Pro…</span>
+</div>
+
+<!-- Canvas global para el confeti del ganador -->
+<canvas id="confetti-canvas"></canvas>
+
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+<div class="app-shell">
+
+  <!-- ======== Sidebar ======== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" data-lucide="ticket"></div>
+      <div>
+        <div class="brand-name">Sorteo Pro</div>
+        <div class="brand-tag">Tickets &amp; Draws</div>
+      </div>
+    </div>
+
+    <nav class="nav-group">
+      <div class="nav-label">Panel</div>
+      <a class="nav-item active" data-view="dashboard"><span data-lucide="layout-dashboard"></span> Dashboard</a>
+      <a class="nav-item" data-view="participants"><span data-lucide="users"></span> Participantes</a>
+      <a class="nav-item" data-view="raffle"><span data-lucide="sparkles"></span> Sorteo</a>
+      <a class="nav-item" data-view="history"><span data-lucide="history"></span> Historial</a>
+      <a class="nav-item" data-view="stats"><span data-lucide="bar-chart-3"></span> Estadísticas</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="theme-toggle" id="theme-toggle" type="button">
+        <span style="display:flex;align-items:center;gap:8px;"><span id="theme-toggle-icon" data-lucide="moon" style="width:15px;height:15px;"></span> <span id="theme-toggle-label">Modo oscuro</span></span>
+        <span class="switch"></span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ======== Contenido principal ======== -->
+  <div class="main">
+
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon menu-toggle" id="menu-toggle" type="button" aria-label="Abrir menú">
+        <span data-lucide="menu"></span>
+      </button>
+
+      <div>
+        <div class="topbar-title" id="topbar-title">Dashboard</div>
+        <span class="topbar-sub">Resumen general del sorteo</span>
+      </div>
+
+      <div class="search-box">
+        <span data-lucide="search"></span>
+        <input type="text" id="global-search" placeholder="Buscar participante..." />
+      </div>
+
+      <button class="btn btn-primary" id="btn-new-participant-2" type="button">
+        <span data-lucide="user-plus"></span> Nuevo participante
+      </button>
+    </header>
+
+    <div class="view-wrap">
+
+      <!-- ======================= VISTA: DASHBOARD ======================= -->
+      <section class="view active" id="view-dashboard">
+        <div class="stat-grid">
+          <div class="stat-card" style="--icon-color:#4c7dff;--icon-bg:rgba(76,125,255,.14)">
+            <div class="stat-icon" data-lucide="users"></div>
+            <div class="stat-value" id="stat-total-participants">0</div>
+            <div class="stat-label">Total de participantes</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#9b5de5;--icon-bg:rgba(155,93,229,.14)">
+            <div class="stat-icon" data-lucide="ticket"></div>
+            <div class="stat-value" id="stat-total-tickets">0</div>
+            <div class="stat-label">Total de tickets</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#ffc857;--icon-bg:rgba(255,200,87,.14)">
+            <div class="stat-icon" data-lucide="award"></div>
+            <div class="stat-value" id="stat-total-draws">0</div>
+            <div class="stat-label">Sorteos realizados</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#36d39a;--icon-bg:rgba(54,211,154,.14)">
+            <div class="stat-icon" data-lucide="calendar-clock"></div>
+            <div class="stat-value" id="stat-last-date" style="font-size:16px;">Sin sorteos aún</div>
+            <div class="stat-label">Último sorteo</div>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">Ranking de tickets</div>
+                <div class="panel-sub">Participantes con mayor probabilidad de ganar</div>
+              </div>
+            </div>
+            <div id="dashboard-ranking"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">Último ganador</div>
+                <div class="panel-sub">Resultado más reciente</div>
+              </div>
+            </div>
+            <div class="winner-spotlight" id="dashboard-winner-spotlight"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================= VISTA: PARTICIPANTES ======================= -->
+      <section class="view" id="view-participants">
+        <div class="toolbar">
+          <div class="search-box" style="width:280px;">
+            <span data-lucide="search"></span>
+            <input type="text" id="global-search-2" placeholder="Buscar por nombre, código o nota..." />
+          </div>
+          <select class="select-input" id="sort-select">
+            <option value="fecha_desc">Más recientes primero</option>
+            <option value="tickets_desc">Más tickets primero</option>
+            <option value="tickets_asc">Menos tickets primero</option>
+            <option value="nombre_asc">Nombre (A-Z)</option>
+          </select>
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="btn-import" type="button"><span data-lucide="upload"></span> Importar</button>
+          <button class="btn btn-secondary" id="btn-export-excel" type="button"><span data-lucide="file-spreadsheet"></span> Excel</button>
+          <button class="btn btn-secondary" id="btn-export-csv" type="button"><span data-lucide="file-text"></span> CSV</button>
+          <button class="btn btn-secondary" id="btn-export-pdf" type="button"><span data-lucide="file-down"></span> PDF</button>
+          <button class="btn btn-primary" id="btn-new-participant" type="button"><span data-lucide="user-plus"></span> Nuevo</button>
+        </div>
+
+        <div class="ticket-list" id="participants-list"></div>
+        <div class="list-footer"><span id="participants-count">0 participante(s)</span></div>
+      </section>
+
+      <!-- ======================= VISTA: SORTEO ======================= -->
+      <section class="view" id="view-raffle">
+        <div class="raffle-stage">
+          <div class="reel-window">
+            <div class="reel-fade-top"></div>
+            <div class="reel-capture"></div>
+            <div class="reel-track" id="reel-track"></div>
+            <div class="reel-fade-bottom"></div>
+          </div>
+
+          <div class="raffle-status" id="raffle-status">Agrega participantes para habilitar el sorteo.</div>
+
+          <button class="btn btn-primary btn-draw" id="btn-draw" type="button" disabled>
+            <span data-lucide="sparkles"></span> REALIZAR SORTEO
+          </button>
+
+          <div class="winner-card" id="winner-card">
+            <div class="seal" data-lucide="trophy"></div>
+            <div class="w-label">🏆 Ganador</div>
+            <div class="w-name">—</div>
+            <div class="w-tickets">—</div>
+            <div class="w-time">—</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================= VISTA: HISTORIAL ======================= -->
+      <section class="view" id="view-history">
+        <div class="toolbar">
+          <div class="search-box" style="width:280px;">
+            <span data-lucide="search"></span>
+            <input type="text" id="history-search" placeholder="Buscar ganador..." />
+          </div>
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="btn-export-history-pdf" type="button"><span data-lucide="file-down"></span> Exportar PDF</button>
+          <button class="btn btn-danger" id="btn-clear-history" type="button"><span data-lucide="trash-2"></span> Limpiar historial</button>
+        </div>
+
+        <div class="history-list" id="history-list"></div>
+        <div class="list-footer"><span id="history-count">0 sorteo(s)</span></div>
+      </section>
+
+      <!-- ======================= VISTA: ESTADÍSTICAS ======================= -->
+      <section class="view" id="view-stats">
+        <div class="kpi-row" style="margin-bottom:18px;">
+          <div class="stat-card" style="--icon-color:#4c7dff;--icon-bg:rgba(76,125,255,.14)">
+            <div class="stat-icon" data-lucide="users"></div>
+            <div class="stat-value" id="kpi-participants">0</div>
+            <div class="stat-label">Participantes</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#9b5de5;--icon-bg:rgba(155,93,229,.14)">
+            <div class="stat-icon" data-lucide="ticket"></div>
+            <div class="stat-value" id="kpi-tickets">0</div>
+            <div class="stat-label">Tickets totales</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#ffc857;--icon-bg:rgba(255,200,87,.14)">
+            <div class="stat-icon" data-lucide="crown"></div>
+            <div class="stat-value" id="kpi-top" style="font-size:15px;">—</div>
+            <div class="stat-label">Mayor cantidad de tickets</div>
+          </div>
+          <div class="stat-card" style="--icon-color:#36d39a;--icon-bg:rgba(54,211,154,.14)">
+            <div class="stat-icon" data-lucide="award"></div>
+            <div class="stat-value" id="kpi-draws">0</div>
+            <div class="stat-label">Sorteos realizados</div>
+          </div>
+        </div>
+
+        <div class="empty-state" id="stats-empty">
+          <span data-lucide="bar-chart-3" style="width:46px;height:46px;margin:0 auto 14px;opacity:.5;display:block;"></span>
+          <h4>Sin datos suficientes</h4>
+          <p>Agrega participantes para ver las estadísticas y gráficos.</p>
+        </div>
+
+        <div class="chart-grid" id="stats-charts" style="display:none;">
+          <div class="chart-card">
+            <div class="panel-title" style="margin-bottom:10px;">Top participantes por tickets</div>
+            <canvas id="chart-top"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="panel-title" style="margin-bottom:10px;">Distribución de probabilidad</div>
+            <canvas id="chart-donut"></canvas>
+          </div>
+          <div class="chart-card" style="grid-column: 1 / -1;">
+            <div class="panel-title" style="margin-bottom:10px;">Sorteos realizados por fecha</div>
+            <canvas id="chart-timeline"></canvas>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ======================= MODAL: NUEVO / EDITAR PARTICIPANTE ======================= -->
+<div class="modal-overlay" id="modal-participant-overlay">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modal-participant-title">Nuevo participante</h3>
+      <button class="btn btn-ghost btn-icon" id="modal-participant-close" type="button"><span data-lucide="x"></span></button>
+    </div>
+    <form id="form-participant">
+      <div class="modal-body">
+        <div class="field">
+          <label for="field-nombre">Nombre completo</label>
+          <input type="text" id="field-nombre" placeholder="Ej. Juan Pérez" autocomplete="off" />
+          <span class="field-error" id="field-nombre-error"></span>
+        </div>
+        <div class="field">
+          <label for="field-tickets">Cantidad de tickets</label>
+          <input type="number" id="field-tickets" placeholder="Ej. 5" min="1" step="1" />
+          <span class="field-error" id="field-tickets-error"></span>
+        </div>
+        <div class="field">
+          <label for="field-observaciones">Observaciones (opcional)</label>
+          <textarea id="field-observaciones" placeholder="Notas internas sobre este participante..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary btn-block" id="modal-participant-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary btn-block">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ======================= MODAL: IMPORTAR EXCEL/CSV ======================= -->
+<div class="modal-overlay" id="modal-import-overlay">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>Importar participantes</h3>
+      <button class="btn btn-ghost btn-icon" id="modal-import-close" type="button"><span data-lucide="x"></span></button>
+    </div>
+    <div class="modal-body">
+      <div class="dropzone" id="dropzone">
+        <span data-lucide="upload-cloud" style="width:30px;height:30px;margin:0 auto 10px;display:block;"></span>
+        <div><strong>Haz clic para subir</strong> o arrastra tu archivo aquí</div>
+        <div class="hint">Formatos soportados: .xlsx, .xls, .csv</div>
+      </div>
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none;" />
+
+      <div class="import-progress" id="import-progress"><div id="import-progress-bar"></div></div>
+      <div class="import-summary" id="import-summary"></div>
+
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-download-template" style="margin-top:4px;">
+        <span data-lucide="download"></span> Descargar plantilla de ejemplo
+      </button>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-primary btn-block" id="btn-confirm-import" disabled>Agregar participantes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= Scripts de la aplicación ======================= -->
+<script src="js/storage.js"></script>
+<script src="js/excel.js"></script>
+<script src="js/raffle.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+
+<script>
+  // Renderiza los íconos Lucide tras cargar el DOM y cada vez que el contenido dinámico cambia
+  lucide.createIcons();
+  document.addEventListener('click', () => setTimeout(() => lucide.createIcons(), 50));
+</script>
+</body>
+</html>
